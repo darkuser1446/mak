@@ -237,7 +237,7 @@ export default function AdminReportsPage() {
         </div>
 
         {/* Result Table */}
-        <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
+        <div className="bg-white rounded-2xl border border-slate-300 overflow-hidden shadow-xs">
           <div className="overflow-x-auto">
             {loading ? (
               <div className="py-12 text-center text-slate-500 text-sm">
@@ -245,8 +245,8 @@ export default function AdminReportsPage() {
                 Loading report…
               </div>
             ) : reportType === 'day' ? (
-              <table className="w-full text-sm text-left">
-                <thead className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-600">
+              <table className="w-full text-sm text-left data-grid">
+                <thead className="bg-slate-100 text-xs uppercase text-slate-700">
                   <tr>
                     <th className="px-4 py-3">Date</th>
                     <th className="px-4 py-3">MR</th>
@@ -302,8 +302,8 @@ export default function AdminReportsPage() {
                 )}
               </table>
             ) : (
-              <table className="w-full text-sm text-left">
-                <thead className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-600">
+              <table className="w-full text-sm text-left data-grid">
+                <thead className="bg-slate-100 text-xs uppercase text-slate-700">
                   <tr>
                     <th className="px-4 py-3">Date</th>
                     <th className="px-4 py-3">MR</th>
@@ -382,6 +382,20 @@ export default function AdminReportsPage() {
                     ))
                   )}
                 </tbody>
+                {visitRows.length > 0 && (
+                  <tfoot className="bg-slate-100 font-bold">
+                    <tr>
+                      <td className="px-4 py-3" colSpan={7}>
+                        Total ({totals.tc} calls)
+                      </td>
+                      <td className="px-4 py-3 text-emerald-700">{totals.pc}</td>
+                      <td className="px-4 py-3 text-teal-800 whitespace-nowrap">
+                        ₹{formatCurrencyINR(totals.pob)}
+                      </td>
+                      <td className="px-4 py-3" colSpan={2} />
+                    </tr>
+                  </tfoot>
+                )}
               </table>
             )}
           </div>

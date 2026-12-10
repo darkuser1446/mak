@@ -260,10 +260,10 @@ export default function ManageMRsPage() {
 
         {/* TAB: MANAGE MRs */}
         {tab === 'mrs' && (
-          <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
+          <div className="bg-white rounded-2xl border border-slate-300 overflow-hidden shadow-xs">
             <div className="overflow-x-auto">
-              <table className="w-full text-sm text-left">
-                <thead className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-600">
+              <table className="w-full text-sm text-left data-grid">
+                <thead className="bg-slate-100 text-xs uppercase text-slate-700">
                   <tr>
                     <th className="px-4 py-3">Name</th>
                     <th className="px-4 py-3">Phone</th>
@@ -463,10 +463,10 @@ export default function ManageMRsPage() {
 
         {/* TAB: AUDIT LOG */}
         {tab === 'audit' && (
-          <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
+          <div className="bg-white rounded-2xl border border-slate-300 overflow-hidden shadow-xs">
             <div className="overflow-x-auto">
-              <table className="w-full text-xs text-left">
-                <thead className="bg-slate-50 border-b border-slate-200 uppercase text-slate-600">
+              <table className="w-full text-xs text-left data-grid">
+                <thead className="bg-slate-100 uppercase text-slate-700">
                   <tr>
                     <th className="px-4 py-3">When</th>
                     <th className="px-4 py-3">Who</th>
