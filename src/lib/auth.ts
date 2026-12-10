@@ -1,4 +1,6 @@
+import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
+import { APP_SESSION_COOKIE, verifySessionToken } from './sessionToken';
 import { createAdminServiceClient, createServerSupabase } from './supabase/server';
 import type { Profile } from './types';
 
@@ -19,20 +21,34 @@ export function invalidateProfileCache(userId?: string) {
 }
 
 export async function getAuthenticatedProfile(): Promise<AuthContext | null> {
-  const supabase = await createServerSupabase();
-
-  // Fast local JWKS JWT check (~1ms), falling back to getUser() only if needed
   let userId: string | null = null;
-  const { data: claimsData } = await supabase.auth.getClaims();
-  if (claimsData?.claims?.sub) {
-    userId = claimsData.claims.sub;
-  } else {
-    const {
-      data: { user },
-      error,
-    } = await supabase.auth.getUser();
-    if (!error && user) {
-      userId = user.id;
+
+  // 1. Check signed app session cookie (24h Admin / 30d MR) so 1h Supabase JWT expiry never logs users out prematurely
+  try {
+    const cookieStore = await cookies();
+    const appToken = cookieStore.get(APP_SESSION_COOKIE)?.value;
+    const verified = await verifySessionToken(appToken);
+    if (verified?.sub) {
+      userId = verified.sub;
+    }
+  } catch {
+    // Ignore cookie read failures
+  }
+
+  // 2. Fallback to Supabase SSR token if app session cookie is absent
+  if (!userId) {
+    const supabase = await createServerSupabase();
+    const { data: claimsData } = await supabase.auth.getClaims();
+    if (claimsData?.claims?.sub) {
+      userId = claimsData.claims.sub;
+    } else {
+      const {
+        data: { user },
+        error,
+      } = await supabase.auth.getUser();
+      if (!error && user) {
+        userId = user.id;
+      }
     }
   }
 
@@ -100,7 +116,7 @@ export async function requireAdmin(): Promise<
 }
 
 /**
- * Generates short-lived signed URLs for private storage paths (never public URLs).
+ * Generates signed URLs for private storage paths (24h expiry, never public URLs).
  */
 export async function signPrivatePhotoPaths(
   paths: (string | null | undefined)[]
@@ -112,7 +128,7 @@ export async function signPrivatePhotoPaths(
   const adminClient = createAdminServiceClient();
   const { data, error } = await adminClient.storage
     .from('visit-photos')
-    .createSignedUrls(cleanPaths, 60 * 60); // 1 hour expiry
+    .createSignedUrls(cleanPaths, 60 * 60 * 24);
 
   if (error || !data) return result;
 

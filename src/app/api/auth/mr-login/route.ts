@@ -1,6 +1,11 @@
 import { NextResponse } from 'next/server';
 import { createAdminServiceClient, createServerSupabase } from '@/lib/supabase/server';
 import { deriveInternalPinPassword } from '@/lib/pin';
+import {
+  APP_SESSION_COOKIE,
+  MR_SESSION_MAX_AGE_SEC,
+  signSessionToken,
+} from '@/lib/sessionToken';
 import { isValidIndianMobile, isValidPin, normalizePhone, phoneToAuthEmail } from '@/lib/validation';
 
 const MAX_PIN_ATTEMPTS = 5;
@@ -100,7 +105,8 @@ export async function POST(request: Request) {
       .update({ failed_pin_attempts: 0, locked_until: null })
       .eq('id', profile.id);
 
-    return NextResponse.json({
+    const sessionToken = await signSessionToken(profile.id, 'mr', MR_SESSION_MAX_AGE_SEC);
+    const response = NextResponse.json({
       ok: true,
       user: {
         id: profile.id,
@@ -109,6 +115,14 @@ export async function POST(request: Request) {
         role: profile.role,
       },
     });
+    response.cookies.set(APP_SESSION_COOKIE, sessionToken, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+      path: '/',
+      maxAge: MR_SESSION_MAX_AGE_SEC,
+    });
+    return response;
   } catch (err) {
     console.error('MR login error:', err);
     return NextResponse.json({ error: 'Unable to sign in. Please try again.' }, { status: 500 });

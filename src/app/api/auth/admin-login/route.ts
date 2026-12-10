@@ -1,5 +1,10 @@
 import { NextResponse } from 'next/server';
 import { createAdminServiceClient, createServerSupabase } from '@/lib/supabase/server';
+import {
+  ADMIN_SESSION_MAX_AGE_SEC,
+  APP_SESSION_COOKIE,
+  signSessionToken,
+} from '@/lib/sessionToken';
 
 export async function POST(request: Request) {
   try {
@@ -34,7 +39,8 @@ export async function POST(request: Request) {
       );
     }
 
-    return NextResponse.json({
+    const sessionToken = await signSessionToken(profile.id, 'admin', ADMIN_SESSION_MAX_AGE_SEC);
+    const response = NextResponse.json({
       ok: true,
       user: {
         id: profile.id,
@@ -43,6 +49,14 @@ export async function POST(request: Request) {
         role: profile.role,
       },
     });
+    response.cookies.set(APP_SESSION_COOKIE, sessionToken, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+      path: '/',
+      maxAge: ADMIN_SESSION_MAX_AGE_SEC,
+    });
+    return response;
   } catch (err) {
     console.error('Admin login error:', err);
     return NextResponse.json({ error: 'Unable to sign in.' }, { status: 500 });

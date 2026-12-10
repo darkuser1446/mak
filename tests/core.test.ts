@@ -10,6 +10,12 @@ import {
 import { deriveInternalPinPassword } from '@/lib/pin';
 import { getISTDateString, shiftISTDate } from '@/lib/ist';
 import { buildGoogleMapsUrl, formatReadableLocation } from '@/lib/location';
+import {
+  ADMIN_SESSION_MAX_AGE_SEC,
+  MR_SESSION_MAX_AGE_SEC,
+  signSessionToken,
+  verifySessionToken,
+} from '@/lib/sessionToken';
 
 describe('Day Totals Calculation (TC, PC, POB)', () => {
   it('counts TC, PC, and sums POB only for productive visits', () => {
@@ -103,5 +109,28 @@ describe('IST Dates & Location Formatting', () => {
     expect(formatReadableLocation(null, null)).toBe('not captured');
     expect(formatReadableLocation(30.4765, 74.5122, 18, 'Malout')).toContain('Malout');
     expect(buildGoogleMapsUrl(30.4765, 74.5122)).toBe('https://www.google.com/maps?q=30.4765,74.5122');
+  });
+});
+
+describe('Persistent Session Tokens (24h Admin / 30d MR)', () => {
+  it('signs and verifies valid 24h admin and 30d MR tokens, rejecting tampering and expiry', async () => {
+    expect(ADMIN_SESSION_MAX_AGE_SEC).toBe(86400);
+    expect(MR_SESSION_MAX_AGE_SEC).toBe(2592000);
+
+    const adminTok = await signSessionToken('user-admin-1', 'admin', ADMIN_SESSION_MAX_AGE_SEC);
+    const verifiedAdmin = await verifySessionToken(adminTok);
+    expect(verifiedAdmin?.sub).toBe('user-admin-1');
+    expect(verifiedAdmin?.role).toBe('admin');
+
+    const mrTok = await signSessionToken('user-mr-1', 'mr', MR_SESSION_MAX_AGE_SEC);
+    const verifiedMr = await verifySessionToken(mrTok);
+    expect(verifiedMr?.sub).toBe('user-mr-1');
+    expect(verifiedMr?.role).toBe('mr');
+
+    // Tampered token rejected
+    expect(await verifySessionToken(adminTok + 'x')).toBeNull();
+    // Expired token rejected
+    const expiredTok = await signSessionToken('user-expired', 'admin', -10);
+    expect(await verifySessionToken(expiredTok)).toBeNull();
   });
 });
