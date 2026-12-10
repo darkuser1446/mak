@@ -16,6 +16,7 @@ import {
   signSessionToken,
   verifySessionToken,
 } from '@/lib/sessionToken';
+import { formatNominatimAddress } from '@/lib/geocode';
 
 describe('Day Totals Calculation (TC, PC, POB)', () => {
   it('counts TC, PC, and sums POB only for productive visits', () => {
@@ -132,5 +133,26 @@ describe('Persistent Session Tokens (24h Admin / 30d MR)', () => {
     // Expired token rejected
     const expiredTok = await signSessionToken('user-expired', 'admin', -10);
     expect(await verifySessionToken(expiredTok)).toBeNull();
+  });
+});
+
+describe('Readable Place Formatting', () => {
+  it('formats Indian reverse-geocoded address into concise readable Place', () => {
+    expect(
+      formatNominatimAddress({
+        neighbourhood: 'Defence Enclave',
+        town: 'Zirakpur',
+        state_district: 'Sahibzada Ajit Singh Nagar',
+        state: 'Punjab',
+      })
+    ).toBe('Defence Enclave, Zirakpur, Sahibzada Ajit Singh Nagar');
+
+    expect(
+      formatNominatimAddress({
+        village: 'Malout',
+        county: 'Malout',
+        state: 'Punjab',
+      })
+    ).toBe('Malout, Punjab');
   });
 });

@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Camera, Loader2, RefreshCw, Upload, X } from 'lucide-react';
+import { Camera, Loader2, RefreshCw, X } from 'lucide-react';
 import { compressVisitPhoto, type CompressedImageResult } from '@/lib/client/imageCompress';
 
 interface CameraCaptureModalProps {
@@ -10,7 +10,6 @@ interface CameraCaptureModalProps {
   facingMode: 'user' | 'environment';
   onClose: () => void;
   onCapture: (result: CompressedImageResult) => void;
-  onFallbackFilePicker: () => void;
 }
 
 export function CameraCaptureModal({
@@ -19,7 +18,6 @@ export function CameraCaptureModal({
   facingMode,
   onClose,
   onCapture,
-  onFallbackFilePicker,
 }: CameraCaptureModalProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -54,7 +52,7 @@ export function CameraCaptureModal({
         !navigator.mediaDevices.getUserMedia
       ) {
         if (!cancelled) {
-          setError('Live camera preview is not supported in this browser. Use Upload / Device Camera below.');
+          setError('Camera is not supported in this browser.');
           setStarting(false);
         }
         return;
@@ -84,8 +82,8 @@ export function CameraCaptureModal({
         if (!cancelled) {
           const msg =
             err instanceof Error && err.name === 'NotAllowedError'
-              ? 'Camera permission was denied. Allow camera access or use Upload / Device Camera.'
-              : 'Could not open camera on this device. Use Upload / Device Camera below.';
+              ? 'Camera permission was denied. Please allow camera access in your browser settings.'
+              : 'Could not open camera on this device.';
           setError(msg);
         }
       } finally {
@@ -175,7 +173,7 @@ export function CameraCaptureModal({
           )}
         </div>
 
-        <div className="p-4 space-y-2.5 bg-white">
+        <div className="p-4 bg-white">
           {!error && (
             <div className="flex gap-2">
               <button
@@ -206,19 +204,6 @@ export function CameraCaptureModal({
               </button>
             </div>
           )}
-
-          <button
-            type="button"
-            onClick={() => {
-              stopStream();
-              onClose();
-              onFallbackFilePicker();
-            }}
-            className="w-full py-2.5 rounded-xl border border-slate-300 text-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 hover:bg-slate-50"
-          >
-            <Upload className="w-3.5 h-3.5" />
-            Choose File / Device Camera App
-          </button>
         </div>
       </div>
     </div>

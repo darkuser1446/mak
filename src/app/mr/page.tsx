@@ -23,7 +23,6 @@ import {
   Plus,
   RefreshCw,
   Trash2,
-  Upload,
   Wifi,
   WifiOff,
   AlertTriangle,
@@ -31,7 +30,6 @@ import {
 } from 'lucide-react';
 import { CameraCaptureModal } from '@/components/CameraCaptureModal';
 import { captureBrowserLocation } from '@/lib/client/geolocation';
-import { compressVisitPhoto } from '@/lib/client/imageCompress';
 import {
   enqueueOfflineVisit,
   listPendingOfflineVisits,
@@ -129,18 +127,16 @@ export default function MRTodayPage() {
     lng: number | null;
     accuracy_m: number | null;
     location_captured: boolean;
+    location_label?: string;
     error?: string;
   } | null>(null);
   const [submittingVisit, setSubmittingVisit] = useState(false);
-  const [compressingPhoto, setCompressingPhoto] = useState(false);
 
   // End Day state
   const [remarks, setRemarks] = useState('');
   const [confirmEndOpen, setConfirmEndOpen] = useState(false);
   const [submittingEnd, setSubmittingEnd] = useState(false);
 
-  const visitPhotoInputRef = useRef<HTMLInputElement>(null);
-  const selfieInputRef = useRef<HTMLInputElement>(null);
   const [cameraTarget, setCameraTarget] = useState<'selfie' | 'visit' | null>(null);
 
   const showToast = useCallback((type: 'success' | 'error' | 'warn', text: string) => {
@@ -293,6 +289,28 @@ export default function MRTodayPage() {
   const isDayStarted = Boolean(data?.dayLog);
   const isDayClosed = data?.dayLog?.status === 'closed';
 
+  async function resolveReadablePlace(
+    gps: { lat: number | null; lng: number | null; location_captured: boolean },
+    fallbackPlace: string
+  ): Promise<string> {
+    if (!gps.location_captured || gps.lat === null || gps.lng === null) {
+      return fallbackPlace || 'Location not captured';
+    }
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      return fallbackPlace || 'GPS captured (pending sync)';
+    }
+    try {
+      const res = await fetch(`/api/geocode?lat=${gps.lat}&lng=${gps.lng}`, { cache: 'no-store' });
+      if (res.ok) {
+        const json = await res.json();
+        if (json?.place) return String(json.place);
+      }
+    } catch {
+      // Fallback gracefully
+    }
+    return fallbackPlace || 'Location captured';
+  }
+
   function openStartDay() {
     setSelectedAreas(data?.profile.hq_name ? [data.profile.hq_name] : []);
     setCustomAreaInput('');
@@ -302,17 +320,6 @@ export default function MRTodayPage() {
     setPanel('start-day');
     // Prompt location permission immediately
     captureBrowserLocation(data?.profile.hq_name || undefined).then(setStartGps);
-  }
-
-  async function handleSelfieChange(file: File | null) {
-    if (!file) return;
-    try {
-      const res = await compressVisitPhoto(file);
-      setSelfieBlob(res.blob);
-      setSelfiePreview(res.previewDataUrl);
-    } catch {
-      showToast('error', 'Could not process selfie image.');
-    }
   }
 
   function addCustomArea() {
@@ -374,14 +381,28 @@ export default function MRTodayPage() {
     }
   }
 
+  function captureAndGeocodeVisitLocation(fallbackPlace: string) {
+    captureBrowserLocation(fallbackPlace).then(async (gps) => {
+      if (gps.location_captured) {
+        const readable = await resolveReadablePlace(gps, fallbackPlace);
+        setPlace(readable);
+        setVisitGps({ ...gps, location_label: readable });
+      } else {
+        setPlace(fallbackPlace);
+        setVisitGps(gps);
+      }
+    });
+  }
+
   function openAddVisit() {
+    const fallbackPlace = data?.dayLog?.working_areas?.[0] || data?.profile.hq_name || '';
     setEditingVisitId(null);
     setVisitPhotoBlob(null);
     setVisitPhotoPreview(null);
     setVisitPhotoSizeKb(null);
     setPersonMet('');
     setFirmName('');
-    setPlace(data?.dayLog?.working_areas?.[0] || data?.profile.hq_name || '');
+    setPlace(fallbackPlace);
     setVisitType('');
     setIsProductive(false);
     setOrderValue('');
@@ -389,7 +410,7 @@ export default function MRTodayPage() {
     setVisitGps(null);
     setPanel('visit-form');
 
-    captureBrowserLocation(data?.dayLog?.working_areas?.[0] || undefined).then(setVisitGps);
+    captureAndGeocodeVisitLocation(fallbackPlace);
   }
 
   function openEditVisit(visit: Visit) {
@@ -409,23 +430,9 @@ export default function MRTodayPage() {
       lng: visit.lng,
       accuracy_m: visit.accuracy_m,
       location_captured: visit.location_captured,
+      location_label: visit.place,
     });
     setPanel('visit-form');
-  }
-
-  async function handleVisitPhotoChange(file: File | null) {
-    if (!file) return;
-    setCompressingPhoto(true);
-    try {
-      const compressed = await compressVisitPhoto(file);
-      setVisitPhotoBlob(compressed.blob);
-      setVisitPhotoPreview(compressed.previewDataUrl);
-      setVisitPhotoSizeKb(compressed.sizeKb);
-    } catch {
-      showToast('error', 'Failed to compress photo. Please try another photo.');
-    } finally {
-      setCompressingPhoto(false);
-    }
   }
 
   async function handleVisitSubmit(e: FormEvent) {
@@ -778,84 +785,111 @@ export default function MRTodayPage() {
                     No visits logged yet. Tap <strong>+ Add Visit</strong> below.
                   </div>
                 ) : (
-                  combinedVisits.map((visit) => (
-                    <div
-                      key={visit.client_id || visit.id}
-                      className="bg-white rounded-2xl border border-slate-200 p-3 flex gap-3 items-start shadow-xs"
-                    >
-                      {visit.photo_url ? (
-                        <button
-                          type="button"
-                          onClick={() => setPreviewPhotoUrl(visit.photo_url!)}
-                          className="w-14 h-14 rounded-xl overflow-hidden bg-slate-100 shrink-0 border border-slate-200"
-                        >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={visit.photo_url}
-                            alt={visit.firm_name}
-                            className="w-full h-full object-cover"
-                          />
-                        </button>
-                      ) : (
-                        <div className="w-14 h-14 rounded-xl bg-slate-100 shrink-0 flex items-center justify-center text-slate-400 text-xs">
-                          No photo
-                        </div>
-                      )}
-
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="font-bold text-sm text-slate-900 truncate">
-                              {visit.person_met}
-                            </div>
-                            <div className="text-xs text-slate-600 truncate">{visit.firm_name}</div>
-                          </div>
-                          <span className="text-[11px] text-slate-500 shrink-0 flex items-center gap-0.5">
-                            <Clock className="w-3 h-3" />
-                            {formatISTTime(visit.pending_sync ? visit.client_time : visit.server_time)}
-                          </span>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                          <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px] font-medium">
-                            {visit.visit_type}
-                          </span>
-                          <span className="text-[11px] text-slate-500 truncate max-w-[120px]">
-                            {visit.place}
-                          </span>
-                          {visit.is_productive && (
-                            <span className="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[11px] font-bold">
-                              ₹{formatCurrencyINR(visit.order_value)}
-                            </span>
-                          )}
-                          {visit.pending_sync && (
-                            <span className="px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[11px] font-semibold">
-                              Pending sync
-                            </span>
-                          )}
-                        </div>
-
-                        {!isDayClosed && !visit.pending_sync && (
-                          <div className="flex items-center gap-3 pt-1">
-                            <button
-                              type="button"
-                              onClick={() => openEditVisit(visit)}
-                              className="inline-flex items-center gap-1 text-xs font-medium text-teal-700"
-                            >
-                              <Edit3 className="w-3.5 h-3.5" /> Edit
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteVisit(visit.id)}
-                              className="inline-flex items-center gap-1 text-xs font-medium text-red-600"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" /> Delete
-                            </button>
-                          </div>
-                        )}
-                      </div>
+                  <div className="bg-white rounded-2xl border border-slate-300 overflow-hidden shadow-xs">
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-xs text-left data-grid">
+                        <thead className="bg-slate-100 text-slate-700 uppercase">
+                          <tr>
+                            <th className="px-2.5 py-2 whitespace-nowrap">Person Met</th>
+                            <th className="px-2.5 py-2 whitespace-nowrap">Firm / Shop</th>
+                            <th className="px-2.5 py-2 whitespace-nowrap">Type</th>
+                            <th className="px-2.5 py-2 whitespace-nowrap">Place</th>
+                            <th className="px-2.5 py-2 whitespace-nowrap">Productive</th>
+                            <th className="px-2.5 py-2 whitespace-nowrap">Remark</th>
+                            <th className="px-2.5 py-2 whitespace-nowrap">Img</th>
+                            {!isDayClosed && (
+                              <th className="px-2.5 py-2 whitespace-nowrap">Actions</th>
+                            )}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {combinedVisits.map((visit) => (
+                            <tr key={visit.client_id || visit.id}>
+                              <td className="px-2.5 py-2 font-semibold text-slate-900 whitespace-nowrap">
+                                <div>{visit.person_met}</div>
+                                <div className="text-[10px] font-normal text-slate-500 flex items-center gap-0.5">
+                                  <Clock className="w-2.5 h-2.5" />
+                                  {formatISTTime(
+                                    visit.pending_sync ? visit.client_time : visit.server_time
+                                  )}
+                                  {visit.pending_sync && (
+                                    <span className="ml-1 px-1 rounded bg-amber-100 text-amber-800 font-semibold">
+                                      Pending sync
+                                    </span>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="px-2.5 py-2 text-slate-700 whitespace-nowrap">
+                                {visit.firm_name}
+                              </td>
+                              <td className="px-2.5 py-2 whitespace-nowrap">
+                                <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-medium">
+                                  {visit.visit_type}
+                                </span>
+                              </td>
+                              <td className="px-2.5 py-2 text-slate-600 min-w-[120px]">
+                                {visit.place}
+                              </td>
+                              <td className="px-2.5 py-2 whitespace-nowrap">
+                                {visit.is_productive ? (
+                                  <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">
+                                    Yes (₹{formatCurrencyINR(visit.order_value)})
+                                  </span>
+                                ) : (
+                                  <span className="text-slate-500">No</span>
+                                )}
+                              </td>
+                              <td className="px-2.5 py-2 text-slate-600 min-w-[100px]">
+                                {visit.notes || '—'}
+                              </td>
+                              <td className="px-2.5 py-2 whitespace-nowrap">
+                                {visit.photo_url ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => setPreviewPhotoUrl(visit.photo_url!)}
+                                    className="w-10 h-10 rounded-lg overflow-hidden bg-slate-100 border border-slate-200 block"
+                                  >
+                                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                                    <img
+                                      src={visit.photo_url}
+                                      alt={visit.firm_name}
+                                      className="w-full h-full object-cover"
+                                    />
+                                  </button>
+                                ) : (
+                                  <span className="text-slate-400">—</span>
+                                )}
+                              </td>
+                              {!isDayClosed && (
+                                <td className="px-2.5 py-2 whitespace-nowrap">
+                                  {!visit.pending_sync ? (
+                                    <div className="flex items-center gap-2">
+                                      <button
+                                        type="button"
+                                        onClick={() => openEditVisit(visit)}
+                                        className="text-teal-700 font-medium inline-flex items-center gap-0.5"
+                                      >
+                                        <Edit3 className="w-3.5 h-3.5" /> Edit
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDeleteVisit(visit.id)}
+                                        className="text-red-600 font-medium inline-flex items-center gap-0.5"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <span className="text-slate-400">—</span>
+                                  )}
+                                </td>
+                              )}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
                     </div>
-                  ))
+                  </div>
                 )}
               </div>
 
@@ -974,37 +1008,19 @@ export default function MRTodayPage() {
               />
             </div>
 
-            {/* 4. Selfie (optional) */}
+            {/* 4. Selfie (optional — camera only) */}
             <div className="space-y-2">
               <label className="block text-xs font-semibold text-slate-600 uppercase">
                 Selfie (Optional)
               </label>
-              <input
-                ref={selfieInputRef}
-                type="file"
-                accept="image/*"
-                capture="user"
-                className="hidden"
-                onChange={(e) => handleSelfieChange(e.target.files?.[0] ?? null)}
-              />
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setCameraTarget('selfie')}
-                  className="py-3 rounded-xl border border-teal-600 bg-teal-50 text-teal-800 text-sm font-semibold flex items-center justify-center gap-1.5"
-                >
-                  <Camera className="w-4 h-4" />
-                  {selfiePreview ? 'Retake Camera' : 'Take Selfie'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => selfieInputRef.current?.click()}
-                  className="py-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 text-slate-700 text-sm font-medium flex items-center justify-center gap-1.5"
-                >
-                  <Upload className="w-4 h-4" />
-                  Upload File
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => setCameraTarget('selfie')}
+                className="w-full py-3 rounded-xl border border-teal-600 bg-teal-50 text-teal-800 text-sm font-semibold flex items-center justify-center gap-2"
+              >
+                <Camera className="w-4 h-4" />
+                {selfiePreview ? 'Retake Selfie' : 'Take Selfie'}
+              </button>
               {selfiePreview && (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
@@ -1072,7 +1088,7 @@ export default function MRTodayPage() {
               </button>
             </div>
 
-            {/* GPS Banner */}
+            {/* GPS Banner (auto-fetched readable Place) */}
             {!editingVisitId && (
               <div
                 className={`p-2.5 rounded-xl text-xs flex items-center justify-between gap-2 ${
@@ -1081,16 +1097,22 @@ export default function MRTodayPage() {
                     : 'bg-amber-50 text-amber-900'
                 }`}
               >
-                <span className="flex items-center gap-1.5 font-medium">
+                <span className="flex items-center gap-1.5 font-medium min-w-0">
                   <MapPin className="w-4 h-4 shrink-0" />
-                  {visitGps?.location_captured
-                    ? 'Location captured ✓'
-                    : visitGps?.error || 'Capturing GPS…'}
+                  <span className="truncate">
+                    {visitGps?.location_captured
+                      ? `Location: ${visitGps.location_label || place || 'Captured ✓'}`
+                      : visitGps?.error || 'Fetching current location…'}
+                  </span>
                 </span>
                 {!visitGps?.location_captured && (
                   <button
                     type="button"
-                    onClick={() => captureBrowserLocation(place).then(setVisitGps)}
+                    onClick={() =>
+                      captureAndGeocodeVisitLocation(
+                        data?.dayLog?.working_areas?.[0] || data?.profile.hq_name || ''
+                      )
+                    }
                     className="underline font-semibold shrink-0"
                   >
                     Retry
@@ -1099,42 +1121,20 @@ export default function MRTodayPage() {
               </div>
             )}
 
-            {/* 1. Photo */}
+            {/* 1. Photo (camera only) */}
             {!editingVisitId && (
               <div className="space-y-1.5">
                 <label className="block text-xs font-semibold text-slate-600 uppercase">
                   1. Photo {data?.photoRequired ? '*' : '(Optional)'}
                 </label>
-                <input
-                  ref={visitPhotoInputRef}
-                  type="file"
-                  accept="image/*"
-                  capture="environment"
-                  className="hidden"
-                  onChange={(e) => handleVisitPhotoChange(e.target.files?.[0] ?? null)}
-                />
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setCameraTarget('visit')}
-                    className="py-3.5 rounded-xl border-2 border-teal-600 bg-teal-50 text-teal-800 font-semibold text-sm flex items-center justify-center gap-1.5"
-                  >
-                    {compressingPhoto ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Camera className="w-5 h-5" />
-                    )}
-                    {visitPhotoPreview ? 'Retake Camera' : 'Take Photo'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => visitPhotoInputRef.current?.click()}
-                    className="py-3.5 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 text-slate-700 font-semibold text-sm flex items-center justify-center gap-1.5"
-                  >
-                    <Upload className="w-4 h-4" />
-                    Upload File
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setCameraTarget('visit')}
+                  className="w-full py-3.5 rounded-xl border-2 border-teal-600 bg-teal-50 text-teal-800 font-semibold text-sm flex items-center justify-center gap-2"
+                >
+                  <Camera className="w-5 h-5" />
+                  {visitPhotoPreview ? 'Retake Photo' : 'Take Photo'}
+                </button>
                 {visitPhotoPreview && (
                   <div className="flex items-center gap-3 pt-1">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -1183,43 +1183,10 @@ export default function MRTodayPage() {
               />
             </div>
 
-            {/* 4. Place */}
+            {/* 4. Type (4 large buttons) */}
             <div className="space-y-1.5">
               <label className="block text-xs font-semibold text-slate-600 uppercase">
-                4. Place *
-              </label>
-              {data?.dayLog?.working_areas && data.dayLog.working_areas.length > 1 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {data.dayLog.working_areas.map((a) => (
-                    <button
-                      key={a}
-                      type="button"
-                      onClick={() => setPlace(a)}
-                      className={`px-2.5 py-1 rounded-full text-xs font-medium border ${
-                        place === a
-                          ? 'bg-teal-700 border-teal-700 text-white'
-                          : 'bg-slate-50 border-slate-300 text-slate-700'
-                      }`}
-                    >
-                      {a}
-                    </button>
-                  ))}
-                </div>
-              )}
-              <input
-                type="text"
-                required
-                placeholder="Town / Village"
-                value={place}
-                onChange={(e) => setPlace(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300"
-              />
-            </div>
-
-            {/* 5. Type (4 large buttons) */}
-            <div className="space-y-1.5">
-              <label className="block text-xs font-semibold text-slate-600 uppercase">
-                5. Type *
+                4. Type *
               </label>
               <div className="grid grid-cols-2 gap-2">
                 {VISIT_TYPES.map((t) => (
@@ -1239,10 +1206,10 @@ export default function MRTodayPage() {
               </div>
             </div>
 
-            {/* 6. Productive? */}
+            {/* 5. Productive? */}
             <div className="space-y-1.5">
               <label className="block text-xs font-semibold text-slate-600 uppercase">
-                6. Productive?
+                5. Productive?
               </label>
               <div className="grid grid-cols-2 gap-2">
                 <button
@@ -1273,11 +1240,11 @@ export default function MRTodayPage() {
               </div>
             </div>
 
-            {/* 7. Order value in ₹ (shown only if Productive = Yes) */}
+            {/* 6. Order value in ₹ (shown only if Productive = Yes) */}
             {isProductive && (
               <div className="space-y-1">
                 <label className="block text-xs font-semibold text-slate-600 uppercase">
-                  7. Order Value in ₹ *
+                  6. Order Value in ₹ *
                 </label>
                 <input
                   type="number"
@@ -1293,10 +1260,10 @@ export default function MRTodayPage() {
               </div>
             )}
 
-            {/* 8. Notes */}
+            {/* 7. Remark / Notes */}
             <div className="space-y-1">
               <label className="block text-xs font-semibold text-slate-600 uppercase">
-                8. Notes (Optional)
+                7. Remark (Optional)
               </label>
               <textarea
                 rows={2}
@@ -1309,7 +1276,7 @@ export default function MRTodayPage() {
 
             <button
               type="submit"
-              disabled={submittingVisit || compressingPhoto}
+              disabled={submittingVisit}
               className="w-full py-3.5 rounded-xl bg-teal-700 hover:bg-teal-800 disabled:opacity-50 text-white font-bold text-base flex items-center justify-center gap-2"
             >
               {submittingVisit && <Loader2 className="w-5 h-5 animate-spin" />}
@@ -1425,7 +1392,7 @@ export default function MRTodayPage() {
         </div>
       )}
 
-      {/* Live In-App Camera Modal (works on laptop webcams & mobile browsers) */}
+      {/* Live In-App Camera Modal (camera only) */}
       {cameraTarget !== null && (
         <CameraCaptureModal
           key={cameraTarget}
@@ -1442,10 +1409,6 @@ export default function MRTodayPage() {
               setVisitPhotoPreview(res.previewDataUrl);
               setVisitPhotoSizeKb(res.sizeKb);
             }
-          }}
-          onFallbackFilePicker={() => {
-            if (cameraTarget === 'selfie') selfieInputRef.current?.click();
-            else if (cameraTarget === 'visit') visitPhotoInputRef.current?.click();
           }}
         />
       )}

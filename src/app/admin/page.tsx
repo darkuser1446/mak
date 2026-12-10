@@ -569,15 +569,14 @@ export default function AdminDashboardPage() {
                                           <table className="w-full text-xs text-left data-grid">
                                             <thead className="bg-slate-100 uppercase text-slate-700">
                                               <tr>
-                                                <th className="px-3 py-2.5 whitespace-nowrap">Time</th>
-                                                <th className="px-3 py-2.5 whitespace-nowrap">Photo</th>
                                                 <th className="px-3 py-2.5 whitespace-nowrap">Person Met</th>
                                                 <th className="px-3 py-2.5 whitespace-nowrap">Firm / Shop</th>
-                                                <th className="px-3 py-2.5 whitespace-nowrap">Place</th>
                                                 <th className="px-3 py-2.5 whitespace-nowrap">Type</th>
+                                                <th className="px-3 py-2.5 whitespace-nowrap">Place</th>
                                                 <th className="px-3 py-2.5 whitespace-nowrap">Productive</th>
-                                                <th className="px-3 py-2.5 whitespace-nowrap">POB ₹</th>
-                                                <th className="px-3 py-2.5">Location &amp; Notes</th>
+                                                <th className="px-3 py-2.5 whitespace-nowrap">Remark</th>
+                                                <th className="px-3 py-2.5 whitespace-nowrap">Img</th>
+                                                <th className="px-3 py-2.5 whitespace-nowrap">Time</th>
                                                 <th className="px-3 py-2.5 whitespace-nowrap text-right">Actions</th>
                                               </tr>
                                             </thead>
@@ -586,8 +585,34 @@ export default function AdminDashboardPage() {
                                                 const mapUrl = buildGoogleMapsUrl(v.lat, v.lng);
                                                 return (
                                                   <tr key={v.id} className="hover:bg-slate-50">
-                                                    <td className="px-3 py-2.5 font-mono text-slate-600 whitespace-nowrap">
-                                                      {formatISTTime(v.server_time)}
+                                                    <td className="px-3 py-2.5 font-semibold text-slate-900 whitespace-nowrap">
+                                                      {v.person_met}
+                                                    </td>
+                                                    <td className="px-3 py-2.5 text-slate-700 whitespace-nowrap">
+                                                      {v.firm_name}
+                                                    </td>
+                                                    <td className="px-3 py-2.5 whitespace-nowrap">
+                                                      <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-medium">
+                                                        {v.visit_type}
+                                                      </span>
+                                                    </td>
+                                                    <td className="px-3 py-2.5 text-slate-600 min-w-[160px]">
+                                                      <div className="flex items-start gap-1">
+                                                        <MapPin className="w-3.5 h-3.5 shrink-0 mt-0.5 text-slate-400" />
+                                                        <span>{v.place || v.location_label}</span>
+                                                      </div>
+                                                    </td>
+                                                    <td className="px-3 py-2.5 whitespace-nowrap">
+                                                      {v.is_productive ? (
+                                                        <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">
+                                                          Yes (₹{formatCurrencyINR(v.order_value)})
+                                                        </span>
+                                                      ) : (
+                                                        <span className="text-slate-500">No</span>
+                                                      )}
+                                                    </td>
+                                                    <td className="px-3 py-2.5 text-slate-600 min-w-[120px]">
+                                                      {v.notes || '—'}
                                                     </td>
                                                     <td className="px-3 py-2.5 whitespace-nowrap">
                                                       {v.photo_url ? (
@@ -607,42 +632,8 @@ export default function AdminDashboardPage() {
                                                         <span className="text-slate-400">—</span>
                                                       )}
                                                     </td>
-                                                    <td className="px-3 py-2.5 font-semibold text-slate-900 whitespace-nowrap">
-                                                      {v.person_met}
-                                                    </td>
-                                                    <td className="px-3 py-2.5 text-slate-700 whitespace-nowrap">
-                                                      {v.firm_name}
-                                                    </td>
-                                                    <td className="px-3 py-2.5 text-slate-600 whitespace-nowrap">
-                                                      {v.place}
-                                                    </td>
-                                                    <td className="px-3 py-2.5 whitespace-nowrap">
-                                                      <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-medium">
-                                                        {v.visit_type}
-                                                      </span>
-                                                    </td>
-                                                    <td className="px-3 py-2.5 whitespace-nowrap">
-                                                      {v.is_productive ? (
-                                                        <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">
-                                                          Yes
-                                                        </span>
-                                                      ) : (
-                                                        <span className="text-slate-500">No</span>
-                                                      )}
-                                                    </td>
-                                                    <td className="px-3 py-2.5 font-semibold text-teal-800 whitespace-nowrap">
-                                                      ₹{formatCurrencyINR(v.order_value)}
-                                                    </td>
-                                                    <td className="px-3 py-2.5 text-slate-600 min-w-[200px]">
-                                                      <div className="flex items-start gap-1">
-                                                        <MapPin className="w-3.5 h-3.5 shrink-0 mt-0.5 text-slate-400" />
-                                                        <span>{v.location_label}</span>
-                                                      </div>
-                                                      {v.notes && (
-                                                        <div className="text-slate-500 mt-0.5">
-                                                          Note: {v.notes}
-                                                        </div>
-                                                      )}
+                                                    <td className="px-3 py-2.5 font-mono text-slate-600 whitespace-nowrap">
+                                                      {formatISTTime(v.server_time)}
                                                     </td>
                                                     <td className="px-3 py-2.5 whitespace-nowrap text-right">
                                                       <div className="inline-flex items-center gap-1.5">

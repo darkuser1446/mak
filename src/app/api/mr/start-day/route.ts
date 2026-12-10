@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { randomUUID } from 'crypto';
 import { requireMR } from '@/lib/auth';
+import { reverseGeocodeCoords } from '@/lib/geocode';
 import { getISTDateString } from '@/lib/ist';
 import { formatReadableLocation } from '@/lib/location';
 import { createAdminServiceClient } from '@/lib/supabase/server';
@@ -92,7 +93,10 @@ export async function POST(request: Request) {
     }
 
     const hqName = auth.profile.hq_name || 'Unassigned HQ';
-    const locationLabel = formatReadableLocation(lat, lng, accuracyM, cleanAreas.join(', '));
+    const geocodedPlace = locationCaptured ? await reverseGeocodeCoords(lat, lng) : null;
+    const locationLabel = locationCaptured
+      ? geocodedPlace || formatReadableLocation(lat, lng, accuracyM, cleanAreas.join(', '))
+      : 'not captured';
 
     const { data: dayLog, error: insertErr } = await adminClient
       .from('day_logs')

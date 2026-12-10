@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
 import { randomUUID } from 'crypto';
 import { requireMR, signPrivatePhotoPaths } from '@/lib/auth';
+import { reverseGeocodeCoords } from '@/lib/geocode';
 import { getISTDateString } from '@/lib/ist';
-import { formatReadableLocation } from '@/lib/location';
 import { validateVisitPayload } from '@/lib/validation';
 import { createAdminServiceClient } from '@/lib/supabase/server';
 
@@ -120,7 +120,22 @@ export async function POST(request: Request) {
       );
     }
 
-    // 3. Check photo_required setting and validate fields
+    // 3. Auto-resolve readable Place from GPS (fallback to working area / HQ if GPS is off)
+    let resolvedPlace = place;
+    if (locationCaptured && lat !== null && lng !== null) {
+      const geocoded = await reverseGeocodeCoords(lat, lng);
+      if (geocoded) {
+        resolvedPlace = geocoded;
+      }
+    }
+    if (!resolvedPlace) {
+      resolvedPlace =
+        (Array.isArray(dayLog.working_areas) && dayLog.working_areas[0]) ||
+        dayLog.hq_name ||
+        'Location not captured';
+    }
+
+    // 4. Check photo_required setting and validate fields
     const { data: setting } = await adminClient
       .from('app_settings')
       .select('value')
@@ -132,7 +147,7 @@ export async function POST(request: Request) {
     const validation = validateVisitPayload({
       person_met: personMet,
       firm_name: firmName,
-      place,
+      place: resolvedPlace,
       visit_type: visitType,
       is_productive: isProductive,
       order_value: orderValue,
@@ -144,7 +159,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: validation.error }, { status: 400 });
     }
 
-    // 4. Upload photo to private storage bucket
+    // 5. Upload photo to private storage bucket
     let photoPath: string | null = null;
     if (photoFile) {
       const bytes = await photoFile.arrayBuffer();
@@ -165,10 +180,10 @@ export async function POST(request: Request) {
     }
 
     const locationLabel = locationCaptured
-      ? formatReadableLocation(lat, lng, accuracyM, place)
-      : `${place} (GPS not captured)`;
+      ? resolvedPlace
+      : `${resolvedPlace} (GPS not captured)`;
 
-    // 5. Insert visit with server_time
+    // 6. Insert visit with server_time
     const { data: inserted, error: insertErr } = await adminClient
       .from('visits')
       .insert({
@@ -179,7 +194,7 @@ export async function POST(request: Request) {
         photo_path: photoPath,
         person_met: personMet,
         firm_name: firmName,
-        place,
+        place: resolvedPlace,
         visit_type: visitType,
         is_productive: isProductive,
         order_value: validation.normalizedOrderValue,
